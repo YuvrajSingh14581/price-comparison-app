@@ -1,55 +1,47 @@
+from sqlalchemy.orm import Session
+
+from app.models.price import Price
+from app.models.product import Product
+from app.models.store import Store
 from app.schemas.deal import Deal
 
 
-def search_deals(query: str) -> list[Deal]:
+def search_deals(query: str, db: Session) -> list[Deal]:
     query = query.strip()
 
     if not query:
         return []
 
-    sources = [
-        {
-            "store_name": "Amazon",
-            "price": 1050.0,
-            "original_price": 1150.0,
-            "product_url": "https://www.amazon.in/",
-        },
-        {
-            "store_name": "Flipkart",
-            "price": 996.0,
-            "original_price": 1099.0,
-            "product_url": "https://www.flipkart.com/",
-        },
-        {
-            "store_name": "Blinkit",
-            "price": 1020.0,
-            "original_price": 1100.0,
-            "product_url": "https://blinkit.com/",
-        },
-        {
-            "store_name": "Zepto",
-            "price": 1010.0,
-            "original_price": 1080.0,
-            "product_url": "https://www.zepto.com/",
-        },
-    ]
+    listings = (
+        db.query(Product, Price, Store)
+        .join(Price, Price.product_id == Product.id)
+        .join(Store, Store.id == Price.store_id)
+        .filter(Product.name.ilike(f"%{query}%"))
+        .order_by(Product.id, Store.id, Price.fetched_at.desc(), Price.id.desc())
+        .all()
+    )
 
-    deals = []
+    latest_prices: dict[tuple[int, int], Deal] = {}
+    for product, price, store in listings:
+        key = (product.id, store.id)
+        if key in latest_prices:
+            continue
 
-    for source in sources:
-        deals.append(
-            Deal(
-                store_name=source["store_name"],
-                product_name=query.title(),
-                price=source["price"],
-                original_price=source["original_price"],
-                currency="INR",
-                product_url=source["product_url"],
-                availability="In Stock",
-            )
+        latest_prices[key] = Deal(
+            store_name=store.name,
+            product_name=product.name,
+            price=float(price.price),
+            original_price=(
+                float(price.original_price)
+                if price.original_price is not None
+                else None
+            ),
+            currency=price.currency,
+            product_url=price.product_url,
+            availability=price.availability,
         )
 
-    deals.sort(key=lambda deal: deal.price)
+    deals = sorted(latest_prices.values(), key=lambda deal: deal.price)
 
     if deals:
         deals[0].is_cheapest = True

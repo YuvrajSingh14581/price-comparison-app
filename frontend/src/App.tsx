@@ -6,8 +6,8 @@ import { Header } from './components/Header'
 import { Home } from './components/Home'
 import { SavedList } from './components/SavedList'
 import { SignIn } from './components/SignIn'
-import { buildComparisonResult } from './data/compare'
 import { checkPriceDrop } from './data/priceHistory'
+import { mapDealSearch, searchDeals } from './api'
 import { useAuth } from './state/AuthContext'
 import { useSaved } from './state/SavedContext'
 import type { ComparisonResult, QuickAction, SearchStage } from './types'
@@ -18,7 +18,15 @@ const DEBOUNCE_MS = 260
 const STEP_MS = 550
 
 export default function App() {
-  const { email } = useAuth()
+  const { email, isRestoring, signOut } = useAuth()
+
+  if (isRestoring) {
+    return (
+      <div className="app-shell">
+        <div className="app-frame" role="status">Checking your session…</div>
+      </div>
+    )
+  }
 
   if (!email) {
     return (
@@ -30,11 +38,11 @@ export default function App() {
     )
   }
 
-  return <SignedInApp />
+  return <SignedInApp onSignOut={signOut} />
 }
 
-function SignedInApp() {
-  const { saveComparison, isSaved } = useSaved()
+function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
+  const { saveComparison, isSaved, error: savedError } = useSaved()
   const [screen, setScreen] = useState<Screen>('home')
   const [query, setQuery] = useState('')
   const [stage, setStage] = useState<SearchStage>('idle')
@@ -89,17 +97,18 @@ function SignedInApp() {
           schedule(() => {
             if (isStale()) return
 
-            const simulateError = /\b(fail|error)\b/i.test(nextQuery)
-            if (simulateError) {
-              setStage('error')
-              return
-            }
-
-            const comparison = buildComparisonResult(nextQuery)
-            const drop = checkPriceDrop(nextQuery, comparison.bestWayToPay.effectivePrice)
-            setPriceDrop(drop)
-            setResult(comparison)
-            setStage('done')
+            void searchDeals(nextQuery)
+              .then((response) => {
+                if (isStale()) return
+                const comparison = mapDealSearch(response)
+                const drop = checkPriceDrop(nextQuery, comparison.bestWayToPay.effectivePrice)
+                setPriceDrop(drop)
+                setResult(comparison)
+                setStage('done')
+              })
+              .catch(() => {
+                if (!isStale()) setStage('error')
+              })
           }, STEP_MS)
         }, STEP_MS)
       }, STEP_MS)
@@ -115,7 +124,7 @@ function SignedInApp() {
   }
 
   function handleSave() {
-    if (result) saveComparison(result)
+    if (result) void saveComparison(result)
   }
 
   function handleRetry() {
@@ -138,6 +147,7 @@ function SignedInApp() {
           onBack={goHome}
           onOpenCards={() => setScreen('saved')}
           onOpenMenu={() => setScreen(screen === 'home' ? 'saved' : 'home')}
+          onSignOut={onSignOut}
         />
 
         {screen === 'home' && (
@@ -154,8 +164,9 @@ function SignedInApp() {
             stage={stage}
             result={result}
             priceDrop={priceDrop}
-            isSaved={result ? isSaved(result.id) : false}
+            isSaved={result ? isSaved(result.query) : false}
             onSave={handleSave}
+            saveError={savedError}
             onRetry={handleRetry}
             onFollowup={handleFollowup}
           />

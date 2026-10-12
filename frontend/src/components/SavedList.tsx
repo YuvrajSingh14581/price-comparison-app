@@ -6,11 +6,16 @@ interface SavedListProps {
 }
 
 export function SavedList({ onStartSearch }: SavedListProps) {
-  const { saved, removeComparison } = useSaved()
+  const { saved, removeComparison, isLoading, error } = useSaved()
+
+  if (isLoading) {
+    return <div className="saved-page" role="status">Loading saved comparisons…</div>
+  }
 
   if (saved.length === 0) {
     return (
       <div className="saved-page">
+        {error && <p className="signin-error" role="alert">{error}</p>}
         <StateCard
           emoji="🗂️"
           title="No saved comparisons yet"
@@ -24,6 +29,7 @@ export function SavedList({ onStartSearch }: SavedListProps) {
 
   return (
     <div className="saved-page">
+      {error && <p className="signin-error" role="alert">{error}</p>}
       {saved.map((item) => (
         <div className="saved-item" key={item.id}>
           <div className="saved-item__top">

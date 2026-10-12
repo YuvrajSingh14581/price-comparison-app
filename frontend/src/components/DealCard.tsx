@@ -17,6 +17,9 @@ export function DealCard({ deal, isCheapest }: DealCardProps) {
         <div className="deal-card__top">
           <span className="deal-card__source">{deal.sourceName}</span>
           <span className="deal-card__kind">{deal.kind}</span>
+          {deal.availability?.startsWith('Sample only') && (
+            <span className="deal-card__kind">Sample price · not live</span>
+          )}
           {isCheapest && <span className="cheapest-badge">Cheapest</span>}
         </div>
         <div className="deal-card__prices">

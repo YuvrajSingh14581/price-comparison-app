@@ -14,6 +14,7 @@ interface ConversationScreenProps {
   priceDrop: { delta: number; percent: number } | null
   isSaved: boolean
   onSave: () => void
+  saveError: string | null
   onRetry: () => void
   onFollowup: (query: string) => void
 }
@@ -25,6 +26,7 @@ export function ConversationScreen({
   priceDrop,
   isSaved,
   onSave,
+  saveError,
   onRetry,
   onFollowup,
 }: ConversationScreenProps) {
@@ -94,6 +96,7 @@ export function ConversationScreen({
                     {isSaved ? 'Saved to your list' : 'Save this comparison'}
                   </span>
                 </button>
+                {saveError && <p className="signin-error" role="alert">{saveError}</p>}
               </div>
             </div>
           </div>

@@ -1,58 +1,92 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { deleteSavedComparison, listSavedComparisons, mapSavedComparison, saveComparison as saveComparisonRequest } from '../api'
 import type { ComparisonResult, SavedComparison } from '../types'
 import { useAuth } from './AuthContext'
 
 interface SavedState {
   saved: SavedComparison[]
-  saveComparison: (result: ComparisonResult) => void
-  removeComparison: (id: string) => void
-  isSaved: (id: string) => boolean
+  isLoading: boolean
+  error: string | null
+  saveComparison: (result: ComparisonResult) => Promise<void>
+  removeComparison: (id: string) => Promise<void>
+  isSaved: (query: string) => boolean
 }
 
 const SavedContext = createContext<SavedState | undefined>(undefined)
 
-function storageKeyFor(email: string): string {
-  // Namespacing by email keeps each signed-in user's data isolated from every
-  // other user's, mirroring the strict-ownership rule the real backend enforces.
-  return `bill.saved.${email}`
-}
-
 export function SavedProvider({ children }: { children: ReactNode }) {
-  const { email } = useAuth()
+  const { email, token } = useAuth()
   const [saved, setSaved] = useState<SavedComparison[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!email) {
+    if (!email || !token) {
       setSaved([])
+      setIsLoading(false)
       return
     }
-    try {
-      const raw = window.localStorage.getItem(storageKeyFor(email))
-      setSaved(raw ? (JSON.parse(raw) as SavedComparison[]) : [])
-    } catch {
-      setSaved([])
-    }
-  }, [email])
 
-  const persist = (next: SavedComparison[]) => {
-    setSaved(next)
-    if (email) window.localStorage.setItem(storageKeyFor(email), JSON.stringify(next))
+    let active = true
+    setIsLoading(true)
+    setError(null)
+    listSavedComparisons(token)
+      .then((records) => {
+        if (active) setSaved(records.map((record) => mapSavedComparison(record, email)))
+      })
+      .catch((caught) => {
+        if (active) setError(caught instanceof Error ? caught.message : 'Unable to load saved comparisons.')
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+
+    return () => { active = false }
+  }, [email, token])
+
+  const persist = async (result: ComparisonResult) => {
+    if (!token || !email) return
+    const storeName = result.bestWayToPay.storeName ?? result.deals[0]?.sourceName
+    const deal = result.deals.find((item) => item.sourceName === storeName) ?? result.deals[0]
+    if (!deal || !storeName) return
+
+    setError(null)
+    try {
+      const record = await saveComparisonRequest(token, {
+        query: result.query,
+        store_name: storeName,
+        product_name: deal.productName ?? result.query,
+        price: deal.price,
+        effective_price: result.bestWayToPay.effectivePrice,
+        card_name: result.bestWayToPay.cardName ?? null,
+      })
+      setSaved((current) => [mapSavedComparison(record, email), ...current])
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to save this comparison.')
+    }
+  }
+
+  const remove = async (id: string) => {
+    if (!token) return
+    setError(null)
+    try {
+      await deleteSavedComparison(token, Number(id))
+      setSaved((current) => current.filter((item) => item.id !== id))
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to remove this comparison.')
+    }
   }
 
   const value = useMemo<SavedState>(
     () => ({
       saved,
-      saveComparison: (result: ComparisonResult) => {
-        if (!email) return
-        const entry: SavedComparison = { ...result, savedAt: new Date().toISOString(), ownerEmail: email }
-        persist([entry, ...saved.filter((s) => s.id !== result.id)])
-      },
-      removeComparison: (id: string) => {
-        persist(saved.filter((s) => s.id !== id))
-      },
-      isSaved: (id: string) => saved.some((s) => s.id === id),
+      isLoading,
+      error,
+      saveComparison: persist,
+      removeComparison: remove,
+      isSaved: (query: string) => saved.some((item) => item.query === query),
     }),
-    [saved, email],
+    [saved, isLoading, error, email, token],
   )
 
   return <SavedContext.Provider value={value}>{children}</SavedContext.Provider>

@@ -7,6 +7,10 @@ export interface Deal {
   originalPrice: number
   price: number
   logoEmoji: string
+  productName?: string
+  currency?: string
+  productUrl?: string
+  availability?: string
 }
 
 export interface CardReward {
@@ -22,6 +26,8 @@ export interface BestWayToPay {
   label: string
   effectivePrice: number
   detail: string
+  storeName?: string
+  cardName?: string | null
 }
 
 export interface ComparisonResult {

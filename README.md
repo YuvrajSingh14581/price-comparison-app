@@ -2,17 +2,19 @@ ProPrice — Full-Stack Price Comparison App
 
 ProPrice is a self-contained full-stack price comparison application built for the Stage 2 take-home assignment.
 
-A signed-in user can search for something they want to buy, compare normalized prices across multiple mocked sources, identify the cheapest deal, see the best way to pay using seeded card reward rates, and save comparisons securely to their own account.
+A signed-in user can search for a product, compare its stored prices across retailers, identify the cheapest deal, see the best way to pay using seeded card reward rates, and save comparisons securely to their own account.
 
-No real retailer integrations are required. The application uses a small seeded/mock dataset as specified by the assignment.
+Deal search uses products and prices stored in the application database. It does not fetch live prices from retailer websites or APIs; add product, store, and price records before searching.
+
+To add the small illustrative demo catalog (Samsung Galaxy, Nothing Phone, OnePlus Nord, LG TV, and Philips hair dryer), run `python -m app.db.seed_demo_catalog` from `backend` with the database configured. Its sample prices are explicitly marked as not live in search results. The command is safe to rerun and does not overwrite existing products or prices.
 
 ✨ Features
 
 Price comparison
 
-Search for a product/category such as groceries
+Search for a product by name
 
-Returns normalized deals from 3–4 mocked sources
+Returns matching stored prices, using the latest price for each product at each store
 
 Shows:
 
@@ -321,33 +323,16 @@ The backend obtains the user ID from the JWT rather than trusting a user ID supp
 
 🔎 Deal Search
 
-The deal search endpoint uses a seeded/mock dataset representing multiple sources.
+The deal search endpoint matches the query against product names in the database and returns the latest stored price per matching product and store. Results are sorted by price; if no product matches, the response contains an empty `deals` list.
 
-Example:
+Example: `GET /deals/search?q=headphones` matches product names containing `headphones`; a search for `coffee` returns a different set if those records exist in the database.
 
-GET /deals/search?q=groceries
-
-The response contains normalized deals and identifies:
+The response contains matching normalized deals and identifies:
 
 cheapest_deal
 best_payment
 
-Example concept:
-
-Amazon       ₹1050
-Flipkart      ₹996  ← cheapest
-Blinkit      ₹1020
-Zepto        ₹1010
-
-If a reward card makes another option cheaper after rewards, the backend returns that option as the best way to pay.
-
-Example:
-
-Flipkart + HDFC Millennia Card
-Normal price:    ₹996.00
-Reward:           5%
-Savings:         ₹49.80
-Effective price: ₹946.20
+If a reward card makes one of the matching offers cheaper after rewards, the backend returns that option as the best way to pay.
 
 💾 Saved Comparisons
 
@@ -399,7 +384,7 @@ Price management
 
 /deals/search
 
-Search normalized mocked deals
+Search matching database-backed deals
 
 /comparisons
 
@@ -449,7 +434,7 @@ groceries
 
 4. Verify deals
 
-Confirm that multiple mocked sources are displayed.
+Add a product, store, and price through the API, then search for part of the product name and confirm only its stored prices are displayed.
 
 5. Verify cheapest deal
 
@@ -483,11 +468,7 @@ Implementation
 
 Search normalized results
 
-Mocked deal search in FastAPI
-
-At least 3 sources
-
-Amazon, Flipkart, Blinkit, Zepto
+Database-backed deal search in FastAPI
 
 Cheapest highlighted
 
@@ -531,11 +512,11 @@ This document
 
 🧠 Design Decisions & Tradeoffs
 
-Mocked retailer data
+Retailer data
 
-Real retailer APIs were intentionally not integrated because the assignment explicitly requires a self-contained application with a seeded dataset.
+Deal search reads product and price records from the database. No retailer APIs or automatic price collection are configured, so displayed prices are only as current as the stored records.
 
-This keeps the project deterministic and easy to run and evaluate.
+The latest stored price for each product/store pair is used.
 
 JWT authentication
 

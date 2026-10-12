@@ -1,5 +1,9 @@
-from fastapi import APIRouter, HTTPException, Query
+from collections.abc import Generator
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.db.database import SessionLocal
 from app.schemas.deal import DealSearchResponse
 from app.services.deal_service import search_deals
 from app.services.payment_service import get_best_payment_option
@@ -10,9 +14,18 @@ router = APIRouter(
 )
 
 
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
 @router.get("/search", response_model=DealSearchResponse)
 def search(
-    q: str = Query(..., min_length=1, max_length=200)
+    q: str = Query(..., min_length=1, max_length=200),
+    db: Session = Depends(get_db),
 ):
     query = q.strip()
 
@@ -22,7 +35,7 @@ def search(
             detail="Please enter what you want to buy."
         )
 
-    deals = search_deals(query)
+    deals = search_deals(query, db)
     best_payment = get_best_payment_option(deals)
 
     return DealSearchResponse(
