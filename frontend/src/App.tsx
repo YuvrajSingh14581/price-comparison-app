@@ -177,4 +177,3 @@ function SignedInApp({ onSignOut }: { onSignOut: () => void }) {
     </div>
   )
 }
-

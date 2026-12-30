@@ -18,8 +18,8 @@ export function Header({ showBack, onBack, onOpenCards, onOpenMenu, onSignOut }:
           </button>
         ) : (
           <span>
-            <span className="brand">Bill</span>
-            <span className="brand-badge">GPT</span>
+            <span className="brand">Pro</span>
+            <span className="brand-badge">Price</span>
           </span>
         )}
       </div>
